@@ -1,43 +1,36 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>小怪兽肉牛俄罗斯方块 · Xiaomonsteer Tetris</title>
-<meta name="description" content="小怪兽肉牛组织的俄罗斯方块：带音乐、触摸屏和键盘都能玩，消行有粒子，Tetris 会震屏。">
+<title>Tetris</title>
+<meta name="description" content="Tetris">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='5' y='5' width='42' height='42' rx='8' fill='%23facc15'/%3E%3Crect x='53' y='5' width='42' height='42' rx='8' fill='%23fb7185'/%3E%3Crect x='5' y='53' width='42' height='42' rx='8' fill='%2322d3ee'/%3E%3Crect x='53' y='53' width='42' height='42' rx='8' fill='%234ade80'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div id="app">
   <header>
-    <h1>🐂 小怪兽肉牛俄罗斯方块</h1>
+    <h1>Tetris</h1>
     <div class="header-btns">
-      <button id="btn-music" class="icon-btn" title="音乐开关 (M)" aria-label="音乐开关">🎵</button>
-      <button id="btn-pause" class="icon-btn" title="暂停 (P)" aria-label="暂停">⏸️</button>
-      <button id="btn-restart" class="icon-btn" title="重开 (R)" aria-label="重开">🔄</button>
+      <button id="btn-music" class="icon-btn" title="Music (M)" aria-label="Music">🎵</button>
+      <button id="btn-pause" class="icon-btn" title="Pause (P)" aria-label="Pause">⏸️</button>
+      <button id="btn-restart" class="icon-btn" title="Restart (R)" aria-label="Restart">↻</button>
     </div>
   </header>
 
   <main id="stage">
     <aside class="panel left-panel">
       <div class="box">
-        <div class="box-title">HOLD <span class="key-hint">C</span></div>
+        <div class="box-title">Hold</div>
         <canvas id="hold-canvas" width="96" height="72"></canvas>
       </div>
       <div class="box stats">
-        <div class="stat"><span>分数</span><strong id="stat-score">0</strong></div>
-        <div class="stat"><span>最高</span><strong id="stat-best">0</strong></div>
-        <div class="stat"><span>等级</span><strong id="stat-level">1</strong></div>
-        <div class="stat"><span>消行</span><strong id="stat-lines">0</strong></div>
-        <div class="stat"><span>时间</span><strong id="stat-time">0:00</strong></div>
-      </div>
-      <div class="box help desktop-help">
-        <div class="box-title">键盘</div>
-        <p>← → 移动 · ↓ 软降</p>
-        <p>↑ / X 旋转 · Z 逆旋</p>
-        <p>空格 硬降 · C 暂存</p>
-        <p>P 暂停 · M 静音 · R 重开</p>
+        <div class="stat"><span>Score</span><strong id="stat-score">0</strong></div>
+        <div class="stat"><span>Best</span><strong id="stat-best">0</strong></div>
+        <div class="stat"><span>Level</span><strong id="stat-level">1</strong></div>
+        <div class="stat"><span>Lines</span><strong id="stat-lines">0</strong></div>
+        <div class="stat"><span>Time</span><strong id="stat-time">0:00</strong></div>
       </div>
     </aside>
 
@@ -45,41 +38,29 @@
       <canvas id="board" width="300" height="600"></canvas>
       <div id="overlay">
         <div id="overlay-card">
-          <div id="overlay-emoji">🐂</div>
-          <h2 id="overlay-title">小怪兽肉牛俄罗斯方块</h2>
-          <p id="overlay-text">方向键或触摸滑动移动，空格或快滑硬降。</p>
-          <button id="overlay-btn">开始游戏</button>
-          <p class="overlay-hint">带音乐 🎵</p>
+          <h2 id="overlay-title"></h2>
+          <p id="overlay-text"></p>
+          <button id="overlay-btn">Start</button>
         </div>
       </div>
     </div>
 
     <aside class="panel right-panel">
       <div class="box">
-        <div class="box-title">NEXT</div>
+        <div class="box-title">Next</div>
         <canvas id="next-canvas" width="96" height="300"></canvas>
-      </div>
-      <div class="box help mobile-help">
-        <div class="box-title">触摸</div>
-        <p>滑动移动 · 点按旋转</p>
-        <p>下滑软降 · 快滑硬降</p>
       </div>
     </aside>
   </main>
 
-  <nav id="touch-controls" aria-label="触摸控制">
-    <button data-action="left" aria-label="左移">⬅️</button>
-    <button data-action="right" aria-label="右移">➡️</button>
-    <button data-action="down" aria-label="软降">⬇️</button>
-    <button data-action="rotate" aria-label="旋转">🔄</button>
-    <button data-action="drop" aria-label="硬降">⏬</button>
-    <button data-action="hold" aria-label="暂存">📦</button>
+  <nav id="touch-controls" aria-label="Touch">
+    <button data-action="left" aria-label="Left">⬅️</button>
+    <button data-action="right" aria-label="Right">➡️</button>
+    <button data-action="down" aria-label="Down">⬇️</button>
+    <button data-action="rotate" aria-label="Rotate">🔄</button>
+    <button data-action="drop" aria-label="Drop">⏬</button>
+    <button data-action="hold" aria-label="Hold">📦</button>
   </nav>
-
-  <footer>
-    <span>xiaomonsteer</span>
-    <a href="https://github.com/xiaomonsteer/tetris" target="_blank" rel="noopener">GitHub</a>
-  </footer>
 </div>
 <script type="module" src="js/game.js"></script>
 </body>
