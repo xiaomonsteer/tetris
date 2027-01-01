@@ -141,7 +141,7 @@ const AudioEngine = {
   },
 
   bpm() {
-    return Math.min(132 + (game.level - 1) * 5, 186);
+    return Math.min(132 + (game.level - 1) * 4, 196);
   },
 
   startMusic() {
@@ -566,8 +566,8 @@ function canAct() {
 }
 
 // ---------- Keyboard with DAS/ARR ----------
-const DAS_MS = 140;
-const ARR_MS = 33;
+const DAS_MS = 120;
+const ARR_MS = 28;
 const held = { left: 0, right: 0 };
 const keyState = {};
 
