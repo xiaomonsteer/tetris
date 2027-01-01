@@ -103,6 +103,11 @@ export class Game {
     this.combo = -1;
     this.b2b = false;
     this.pieces = 0;
+    // Round 3 stats for the game-over summary.
+    this.tetrises = 0;
+    this.tspins = 0;
+    this.maxCombo = 0;
+    this.perfectClears = 0;
     this.gameOver = false;
     this.events = [];
     this.gravityAcc = 0;
@@ -261,6 +266,14 @@ export class Game {
     return true;
   }
 
+  // Height of the tallest column, for the danger warning.
+  stackHeight() {
+    for (let y = 0; y < ROWS; y++) {
+      if (this.board[y].some((c) => c)) return ROWS - y;
+    }
+    return 0;
+  }
+
   gravityMs() {
     return GRAVITY_MS[Math.min(this.level - 1, GRAVITY_MS.length - 1)];
   }
@@ -352,6 +365,16 @@ export class Game {
       this.combo = -1;
       if (tspin) gained = TSPIN_SCORES[0] * this.level;
     }
+    // Perfect Clear: board completely empty after a clear. Rare, juicy.
+    const perfectClear =
+      cleared > 0 && this.board.every((row) => row.every((c) => !c));
+    if (perfectClear) {
+      gained += 3500 * this.level;
+      this.perfectClears++;
+    }
+    if (cleared === 4) this.tetrises++;
+    if (tspin && cleared > 0) this.tspins++;
+    if (cleared > 0) this.maxCombo = Math.max(this.maxCombo, this.combo + 1);
     this.score += gained;
     this.lines += cleared;
 
@@ -363,6 +386,7 @@ export class Game {
         combo: this.combo,
         b2b: b2bBonus,
         tspin,
+        perfectClear,
         gained,
       });
     }
