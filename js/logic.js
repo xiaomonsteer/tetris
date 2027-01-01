@@ -45,9 +45,17 @@ const KICKS_I = {
 export const GRAVITY_MS = [
   900, 780, 670, 575, 490, 415, 350, 295, 250, 210,
   178, 150, 128, 110, 95, 82, 72, 63, 55, 48,
+  // Round 2: keep accelerating past level 20 (bot playtests showed the
+  // 48ms cap let strong players live forever). Floor 15ms from level 30.
+  44, 40, 36, 32, 28, 25, 22, 19, 17, 15,
 ];
 
 export const LOCK_DELAY_MS = 500;
+// Lock delay shrinks at high level so endgame stays tense: 500ms through
+// level 15, then -15ms per level down to a 320ms floor.
+export function lockDelayForLevel(level) {
+  return Math.max(320, LOCK_DELAY_MS - Math.max(0, level - 15) * 15);
+}
 export const MAX_LOCK_RESETS = 15;
 export const LINES_PER_LEVEL = 10;
 
@@ -263,7 +271,7 @@ export class Game {
     this.elapsedMs += dtMs;
     if (this.isGrounded()) {
       this.lockTimer += dtMs;
-      if (this.lockTimer >= LOCK_DELAY_MS) this.lockPiece();
+      if (this.lockTimer >= lockDelayForLevel(this.level)) this.lockPiece();
       return;
     }
     this.lockTimer = 0;
