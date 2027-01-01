@@ -6,7 +6,6 @@ const ctx = boardCanvas.getContext("2d");
 const holdCanvas = document.getElementById("hold-canvas");
 const nextCanvas = document.getElementById("next-canvas");
 const overlay = document.getElementById("overlay");
-const overlayEmoji = document.getElementById("overlay-emoji");
 const overlayTitle = document.getElementById("overlay-title");
 const overlayText = document.getElementById("overlay-text");
 const overlayBtn = document.getElementById("overlay-btn");
@@ -48,16 +47,27 @@ let softDropping = false;
 
 els.best.textContent = best.toLocaleString();
 
-// ---------- Audio: synthesized music + sfx ----------
+// ---------- Audio: classical mp3 music + synthesized sfx ----------
+// Music: public-domain classical recordings, self-hosted in audio/
+// (see CREDITS.md). Tracks rotate in shuffled order; level-ups nudge
+// playbackRate up a touch (max +6%, pitch preserved) for tension.
+const MUSIC_TRACKS = [
+  "audio/mozart-eine-kleine-nachtmusik.mp3",
+  "audio/grieg-hall-of-the-mountain-king.mp3",
+  "audio/strauss-radetzky-march.mp3",
+  "audio/bach-goldberg-variation-5.mp3",
+  "audio/bach-goldberg-variation-29.mp3",
+];
+const MUSIC_VOLUME = 0.55;
+
 const AudioEngine = {
   ctx: null,
   master: null,
-  musicGain: null,
   muted: localStorage.getItem("xiaomonsteer-tetris-muted") === "1",
-  playing: false,
-  step: 0,
-  nextNoteTime: 0,
-  timer: null,
+  musicEl: null,
+  trackOrder: [],
+  trackIdx: 0,
+  fadeTimer: null,
 
   ensure() {
     if (this.ctx) {
@@ -70,20 +80,18 @@ const AudioEngine = {
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.9;
     this.master.connect(this.ctx.destination);
-    this.musicGain = this.ctx.createGain();
-    this.musicGain.gain.value = 0.5;
-    this.musicGain.connect(this.master);
   },
 
   setMuted(m) {
     this.muted = m;
     localStorage.setItem("xiaomonsteer-tetris-muted", m ? "1" : "0");
     if (this.master) this.master.gain.value = m ? 0 : 0.9;
+    if (this.musicEl) this.musicEl.muted = m;
     els.musicBtn.classList.toggle("off", m);
     els.musicBtn.textContent = m ? "🔇" : "🎵";
   },
 
-  tone(freq, time, dur, { type = "square", gain = 0.16, dest = null, slideTo = null } = {}) {
+  tone(freq, time, dur, { type = "square", gain = 0.16, slideTo = null } = {}) {
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -92,7 +100,7 @@ const AudioEngine = {
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, time + dur);
     g.gain.setValueAtTime(gain, time);
     g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-    osc.connect(g).connect(dest || this.master);
+    osc.connect(g).connect(this.master);
     osc.start(time);
     osc.stop(time + dur + 0.02);
   },
@@ -111,93 +119,92 @@ const AudioEngine = {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(gain, time);
     g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-    src.connect(filter).connect(g).connect(this.musicGain);
+    src.connect(filter).connect(g).connect(this.master);
     src.start(time);
   },
 
-  // Korobeiniki, the classic Tetris folk melody. [note, beats]
-  melody: [
-    ["E5", 1], ["B4", .5], ["C5", .5], ["D5", 1], ["C5", .5], ["B4", .5],
-    ["A4", 1], ["A4", .5], ["C5", .5], ["E5", 1], ["D5", .5], ["C5", .5],
-    ["B4", 1.5], ["C5", .5], ["D5", 1], ["E5", 1], ["C5", 1], ["A4", 1], ["A4", 1], [null, 1],
-    ["D5", 1.5], ["F5", .5], ["A5", 1], ["G5", .5], ["F5", .5],
-    ["E5", 1.5], ["C5", .5], ["E5", 1], ["D5", .5], ["C5", .5],
-    ["B4", 1], ["B4", .5], ["C5", .5], ["D5", 1], ["E5", 1], ["C5", 1], ["A4", 1], ["A4", 1], [null, 1],
-  ],
-  // One bass note per beat, 32 beats per loop (A minor groove).
-  bass: [
-    "A2", "E3", "A2", "E3", "A2", "E3", "A2", "E3",
-    "F2", "C3", "F2", "C3", "E2", "B2", "E2", "B2",
-    "A2", "E3", "A2", "E3", "F2", "C3", "F2", "C3",
-    "E2", "B2", "E2", "B2", "A2", "E3", "A2", "E3",
-  ],
-
-  freq(note) {
-    const map = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-    const m = /^([A-G])(\d)$/.exec(note);
-    const semis = map[m[1]] + (Number(m[2]) - 4) * 12 - 9;
-    return 440 * Math.pow(2, semis / 12);
+  shuffleTracks() {
+    this.trackOrder = MUSIC_TRACKS.map((_, i) => i);
+    for (let i = this.trackOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [this.trackOrder[i], this.trackOrder[j]] = [this.trackOrder[j], this.trackOrder[i]];
+    }
+    this.trackIdx = 0;
   },
 
-  bpm() {
-    return Math.min(132 + (game.level - 1) * 4, 196);
+  loadTrack() {
+    if (!this.musicEl) {
+      this.musicEl = new Audio();
+      this.musicEl.preload = "auto";
+      this.musicEl.addEventListener("ended", () => {
+        this.trackIdx++;
+        if (this.trackIdx >= this.trackOrder.length) this.shuffleTracks();
+        this.loadTrack();
+        this.playMusic();
+      });
+    }
+    this.musicEl.src = MUSIC_TRACKS[this.trackOrder[this.trackIdx]];
+    this.musicEl.muted = this.muted;
+    this.musicEl.volume = MUSIC_VOLUME;
+    this.updateRate();
+  },
+
+  updateRate() {
+    if (!this.musicEl) return;
+    // +0.4% per level, capped at +6%: subtle push, no chipmunk.
+    this.musicEl.playbackRate = 1 + Math.min(Math.max(game.level - 1, 0), 15) * 0.004;
+  },
+
+  playMusic() {
+    if (!this.musicEl) return;
+    const p = this.musicEl.play();
+    if (p) p.catch(() => {}); // autoplay refusal: stay silent, no crash
   },
 
   startMusic() {
-    this.ensure();
-    if (!this.ctx || this.playing) return;
-    this.playing = true;
-    this.step = 0;
-    this.nextNoteTime = this.ctx.currentTime + 0.06;
-    this.timer = setInterval(() => this.schedule(), 25);
+    if (this.fadeTimer) { clearInterval(this.fadeTimer); this.fadeTimer = null; }
+    if (!this.musicEl) {
+      this.shuffleTracks();
+      this.loadTrack();
+    }
+    this.musicEl.volume = MUSIC_VOLUME;
+    this.updateRate();
+    if (this.musicEl.paused) this.playMusic();
+  },
+
+  pauseMusic() {
+    if (this.musicEl && !this.musicEl.paused) this.musicEl.pause();
   },
 
   stopMusic() {
-    this.playing = false;
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    // Fade out on game over instead of cutting the orchestra off.
+    if (!this.musicEl || this.musicEl.paused) return;
+    if (this.fadeTimer) clearInterval(this.fadeTimer);
+    this.fadeTimer = setInterval(() => {
+      if (!this.musicEl) { clearInterval(this.fadeTimer); this.fadeTimer = null; return; }
+      this.musicEl.volume = Math.max(0, this.musicEl.volume - 0.05);
+      if (this.musicEl.volume <= 0) {
+        this.musicEl.pause();
+        this.musicEl.currentTime = 0;
+        this.musicEl.volume = MUSIC_VOLUME;
+        clearInterval(this.fadeTimer);
+        this.fadeTimer = null;
+      }
+    }, 60);
   },
 
-  schedule() {
-    if (!this.playing) return;
-    // Flatten melody into eighth-note steps.
-    if (!this.flat) {
-      this.flat = [];
-      for (const [note, beats] of this.melody) {
-        const steps = Math.round(beats * 2);
-        this.flat.push({ note, steps });
-        for (let i = 1; i < steps; i++) this.flat.push({ note: null, steps: 0, sustain: true });
-      }
-    }
-    const stepDur = 60 / this.bpm() / 2;
-    while (this.nextNoteTime < this.ctx.currentTime + 0.14) {
-      const idx = this.step % this.flat.length;
-      const item = this.flat[idx];
-      const t = this.nextNoteTime;
-      if (item.note) {
-        this.tone(this.freq(item.note), t, stepDur * item.steps * 0.92, {
-          type: "square", gain: 0.11, dest: this.musicGain,
-        });
-        this.tone(this.freq(item.note) * 2, t, stepDur * item.steps * 0.5, {
-          type: "triangle", gain: 0.035, dest: this.musicGain,
-        });
-      }
-      if (this.step % 2 === 0) {
-        const bassNote = this.bass[(this.step / 2) % this.bass.length];
-        this.tone(this.freq(bassNote), t, stepDur * 1.8, {
-          type: "triangle", gain: 0.2, dest: this.musicGain,
-        });
-        // Kick on beats 1 and 3, hat on offbeats.
-        if ((this.step / 2) % 2 === 0) {
-          this.tone(120, t, 0.12, { type: "sine", gain: 0.32, slideTo: 42, dest: this.musicGain });
-        }
-      } else {
-        this.noise(t, 0.04, { gain: 0.05 });
-      }
-      if (this.step % 8 === 4) this.noise(t, 0.09, { gain: 0.1, highpass: 2500 });
-      this.nextNoteTime += stepDur;
-      this.step++;
-    }
+  musicState() {
+    if (!this.musicEl) return { loaded: false };
+    return {
+      loaded: true,
+      src: this.musicEl.getAttribute("src"),
+      paused: this.musicEl.paused,
+      readyState: this.musicEl.readyState,
+      currentTime: this.musicEl.currentTime,
+      duration: this.musicEl.duration,
+      playbackRate: this.musicEl.playbackRate,
+      muted: this.musicEl.muted,
+    };
   },
 
   sfx(name) {
@@ -459,15 +466,7 @@ function render(now) {
   if (shake > 0.2) {
     ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
   }
-  // Grid
-  ctx.strokeStyle = "rgba(120,130,220,0.10)";
-  ctx.lineWidth = 1;
-  for (let x = 1; x < COLS; x++) {
-    ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, ROWS * CELL); ctx.stroke();
-  }
-  for (let y = 1; y < ROWS; y++) {
-    ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(COLS * CELL, y * CELL); ctx.stroke();
-  }
+  // No grid: clean board, blocks carry the picture.
   // Stack
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
@@ -607,7 +606,8 @@ function handleEvents() {
       }
     } else if (ev.type === "levelup") {
       AudioEngine.sfx("levelup");
-      // A quiet burst along the floor; the faster music says the rest.
+      AudioEngine.updateRate();
+      // A quiet burst along the floor; the music nudges faster too.
       spawnDust(
         Array.from({ length: COLS }, (_, x) => ({ x, y: ROWS - 1 })), "O");
     } else if (ev.type === "gameover") {
@@ -617,8 +617,7 @@ function handleEvents() {
 }
 
 // ---------- Game flow ----------
-function showOverlay(emoji, title, html, btnText) {
-  overlayEmoji.textContent = emoji;
+function showOverlay(title, html, btnText) {
   overlayTitle.textContent = title;
   overlayText.innerHTML = html;
   overlayBtn.textContent = btnText;
@@ -647,8 +646,8 @@ function togglePause() {
   paused = !paused;
   if (paused) {
     pauseStarted = performance.now();
-    AudioEngine.stopMusic();
-    showOverlay("⏸️", "暂停", "", "继续");
+    AudioEngine.pauseMusic();
+    showOverlay("Pause", "", "Resume");
   } else {
     pausedAccum += performance.now() - pauseStarted;
     overlay.classList.add("hidden");
@@ -666,11 +665,11 @@ function onGameOver() {
   const mins = Math.floor(game.elapsedMs / 60000);
   const secs = Math.floor((game.elapsedMs % 60000) / 1000);
   showOverlay(
-    "🐂",
-    isBest ? "新纪录" : "游戏结束",
-    `分数 <strong>${game.score.toLocaleString()}</strong> · 消行 ${game.lines} · 等级 ${game.level}<br>` +
-    `时间 ${mins}:${String(secs).padStart(2, "0")} · 最高分 ${best.toLocaleString()}`,
-    "再来一局"
+    "Game Over",
+    `Score <strong>${game.score.toLocaleString()}</strong>${isBest ? " · Best!" : ""}<br>` +
+    `Lines ${game.lines} · Level ${game.level}<br>` +
+    `Time ${mins}:${String(secs).padStart(2, "0")} · Best ${best.toLocaleString()}`,
+    "Again"
   );
 }
 
@@ -868,6 +867,7 @@ window.__tetris = {
   get paused() { return paused; },
   start: startGame,
   actions,
+  music: () => AudioEngine.musicState(),
   snapshot: () => game.snapshot(),
   // Drawn (animated) vs logic position, for verifying smooth motion.
   animState: () => ({
