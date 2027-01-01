@@ -99,3 +99,4 @@
 ### 验证
 - 单元测试 17 个全过；bot 三档各 10 局数据与第 2/3/4 轮逐项一致（casual 165.7 行/399s、regular 223.2 行/349s、pro 275.3 行/253s），难度未受影响。
 - 无头浏览器本地挂 `/tetris/` 子路径真玩：开始界面仅 "Start" 一词、页面零中文、截图确认无网格；点 Start 后音乐真播放（readyState 4、currentTime 推进），暂停音乐同步暂停、Resume 继续、M 静音生效；键盘落 6 块、触摸点按+快滑再落 2 块，无 console 错误、无 4xx 资源。仓库自带 browser-test.mjs 回归 OK。
+- 线上：13 个文件推上 GitHub，Actions Test 与 Pages 部署均 success；线上 index/css/js 与 5 首 mp3 逐字节哈希与本地一致、全部 HTTP 200（mp3 Content-Type audio/mp3）。无头浏览器走不了本机代理直连线上域名（ERR_TUNNEL_CONNECTION_FAILED，与前几轮相同），线上试玩以哈希核对 + 本地子路径真玩同一份文件代替，如实记录。
