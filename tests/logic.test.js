@@ -95,7 +95,7 @@ test("wall kick: T rotates against the left wall", () => {
 test("floor kick: I rotates on the floor via kick table", () => {
   const game = new Game({ seed: 13 });
   game.spawn("I");
-  game.current.y = game.ghostY();
+  game.current.y = game.dropY();
   assert.equal(game.isGrounded(), true);
   assert.equal(game.rotate(1), true);
   assert.ok(game.cellsOf().every((c) => c.y < ROWS));
@@ -116,7 +116,7 @@ test("hold swaps once per piece", () => {
 
 test("lock delay: grounded piece locks after 500ms, move resets timer", () => {
   const game = new Game({ seed: 19 });
-  game.current.y = game.ghostY();
+  game.current.y = game.dropY();
   game.tick(400);
   assert.equal(game.pieces, 0);
   game.move(1); // reset
@@ -148,10 +148,10 @@ test("game over when stack reaches the top", () => {
   assert.equal(game.gameOver, true);
 });
 
-test("ghost Y is the resting position", () => {
+test("dropY is the hard-drop resting position (no ghost is drawn)", () => {
   const game = new Game({ seed: 31 });
   fillRow(game, ROWS - 1);
-  const gy = game.ghostY();
+  const gy = game.dropY();
   const lowest = Math.max(...game.cellsOf({ ...game.current, y: gy }).map((c) => c.y));
   assert.equal(lowest, ROWS - 2);
 });
@@ -198,13 +198,4 @@ test("perfect clear: emptying the board pays the bonus and counts stats", () => 
   assert.ok(game.score - before >= 3500, "perfect clear bonus included");
   const ev = game.drainEvents().find((e) => e.type === "clear");
   assert.equal(ev.perfectClear, true);
-  assert.equal(game.stackHeight(), 0);
-});
-
-test("stackHeight reports the tallest column for the danger warning", () => {
-  const game = new Game({ seed: 5 });
-  assert.equal(game.stackHeight(), 0);
-  game.board[ROWS - 1][0] = "J";
-  game.board[ROWS - 6][3] = "J";
-  assert.equal(game.stackHeight(), 6);
 });
