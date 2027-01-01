@@ -185,3 +185,26 @@ test("lock delay shrinks at high level with a floor", () => {
   assert.equal(lockDelayForLevel(27), 320);
   assert.equal(lockDelayForLevel(99), 320);
 });
+
+test("perfect clear: emptying the board pays the bonus and counts stats", () => {
+  const game = new Game({ seed: 3 });
+  fillRow(game, ROWS - 1, [4, 5]);
+  fillRow(game, ROWS - 2, [4, 5]);
+  game.spawn("O"); // spawns at x=4, drops straight into the gap
+  const before = game.score;
+  game.hardDrop();
+  assert.equal(game.perfectClears, 1);
+  assert.equal(game.maxCombo, 1);
+  assert.ok(game.score - before >= 3500, "perfect clear bonus included");
+  const ev = game.drainEvents().find((e) => e.type === "clear");
+  assert.equal(ev.perfectClear, true);
+  assert.equal(game.stackHeight(), 0);
+});
+
+test("stackHeight reports the tallest column for the danger warning", () => {
+  const game = new Game({ seed: 5 });
+  assert.equal(game.stackHeight(), 0);
+  game.board[ROWS - 1][0] = "J";
+  game.board[ROWS - 6][3] = "J";
+  assert.equal(game.stackHeight(), 6);
+});
