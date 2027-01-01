@@ -13,10 +13,11 @@
 
 ## 特性
 
-- 7-bag 随机、Hold、Next 队列 ×5、Ghost piece
+- 7-bag 随机、Hold、Next 队列 ×5（无落点提示，靠自己判断）
 - SRS 风格旋转 + 踢墙、Lock delay、DAS/ARR 键盘手感
 - 连消 Combo、Back-to-Back、T-Spin 判定、等级加速
-- 消行粒子、Tetris 震屏、飘字、下落方块带小怪兽眼睛（还会眨眼）
+- 消行粒子、Tetris 震屏、硬降拖影、下落方块带小怪兽眼睛（还会眨眼）
+- 移动/旋转丝滑动画（逻辑瞬时判定，渲染层插值），界面无飘字横幅
 - 最高分存 localStorage，手机布局不滚屏
 
 ## 工程
