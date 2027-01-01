@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Game, COLS, ROWS, GRAVITY_MS } from "../js/logic.js";
+import { Game, COLS, ROWS, GRAVITY_MS, lockDelayForLevel } from "../js/logic.js";
 
 function fillRow(game, y, except = []) {
   for (let x = 0; x < COLS; x++) {
@@ -161,4 +161,27 @@ test("soft drop scores 1 per cell", () => {
   const before = game.score;
   assert.equal(game.softDropStep(), true);
   assert.equal(game.score, before + 1);
+});
+
+test("gravity keeps accelerating past level 20 (round 2 tuning)", () => {
+  const game = new Game({ seed: 7 });
+  game.level = 20;
+  assert.equal(game.gravityMs(), 48);
+  game.level = 25;
+  assert.ok(game.gravityMs() < 48);
+  game.level = 30;
+  assert.equal(game.gravityMs(), 15);
+  game.level = 99;
+  assert.equal(game.gravityMs(), 15); // floor, never zero/negative
+  for (let i = 1; i < GRAVITY_MS.length; i++) {
+    assert.ok(GRAVITY_MS[i] < GRAVITY_MS[i - 1], "strictly faster each level");
+  }
+});
+
+test("lock delay shrinks at high level with a floor", () => {
+  assert.equal(lockDelayForLevel(1), 500);
+  assert.equal(lockDelayForLevel(15), 500);
+  assert.equal(lockDelayForLevel(20), 425);
+  assert.equal(lockDelayForLevel(27), 320);
+  assert.equal(lockDelayForLevel(99), 320);
 });
