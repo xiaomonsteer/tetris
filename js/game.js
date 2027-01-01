@@ -675,8 +675,11 @@ boardCanvas.addEventListener("pointerup", (e) => {
   if (canAct()) {
     if (!touch.moved && dt < 300) {
       actions.rotate(); // tap = rotate
-    } else if (totalDy > rect.height * 0.16 && dt < 260) {
-      actions.drop(); // fast flick down = hard drop
+    } else if (
+      (totalDy > rect.height * 0.14 && dt < 400) ||
+      (totalDy > 50 && totalDy / Math.max(dt, 1) > 0.35)
+    ) {
+      actions.drop(); // fast flick down = hard drop (velocity-based)
     }
   }
   touch = null;
