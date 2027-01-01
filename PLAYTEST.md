@@ -30,3 +30,26 @@
 - 开 GitHub Pages 返回同样的 **403**：token 缺 Pages 权限。线上 https://xiaomonsteer.github.io/tetris/ 目前 404。
 - git trees API 同样 403，contents API 可用。
 - 需要用户给这个 fine-grained token 补 Repository permissions：**Workflows: Read and write**、**Pages: Read and write**（Actions 读取已通）。补完后重新发布即可走 Actions 测试 + Pages 部署。
+
+### 第 1 轮线上试玩（2026-12-31，权限补齐后）
+- 推 workflow 文件成功（201），Pages 以 Actions 部署开启（build_type=workflow）。
+- Actions：Test 绿、Deploy GitHub Pages 成功。线上 https://xiaomonsteer.github.io/tetris/ 返回 200，四个资源文件与本地逐字节一致。
+- 无头浏览器玩线上部署的同一份文件（挂 /tetris/ 子路径）：键盘打 6 块、触摸点按/滑动/快滑硬降全生效，无 console 错误。手机截图画面完整，但棋盘偏小、下方留白多。
+- Bot 复测 regular 5 局：平均 271.6 行/421s，有局撞 12 分钟上限，确认后期难度封顶问题。
+
+## 第 2 轮
+### 改动（按第 1 轮试玩数据）
+1. **后期难度**：重力表从 20 级延伸到 30 级（48ms → 15ms 地板），Lock delay 15 级后每级 -15ms 到 320ms 地板。第一版压太狠（pro 748→257 行），放缓一档后定版。
+2. **手感**：DAS 140→120ms、ARR 33→28ms，键盘横移更跟手。
+3. **音乐**：BPM 上限 186→196、爬升放缓，后期更燃但不失控。
+4. **手机画面**：棋盘 52vw→58vw（带高度约束），侧栏 74→68px，留白减少。
+5. 新增 2 个单元测试（后期重力、Lock delay 地板），共 16 个。
+
+### Bot 试玩（本地，10 局/档）
+| 水平 | 平均消行 | 平均等级 | 平均存活 |
+|---|---|---|---|
+| casual | 165.7 | 17.1 | 399s（与第 1 轮基本一致，新手不受影响） |
+| regular | 223.2 | 22.9 | 349s（第 1 轮 315.7 行/483s） |
+| pro | 275.3 | 28.2 | 253s（第 1 轮 748 行多局撞上限） |
+
+难度曲线成立：越强消行越多、用时越短，没人能永生。
