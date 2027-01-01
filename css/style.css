@@ -218,10 +218,10 @@ footer a { color: var(--muted); }
   #touch-controls { display: flex; }
   .desktop-help { display: none; }
   .mobile-help { display: block; }
-  .panel { width: 74px; }
+  .panel { width: 68px; }
   .box { padding: 5px; border-radius: 10px; }
   #stage { gap: 6px; }
-  #board { width: min(250px, 52vw); }
+  #board { width: min(58vw, calc((100dvh - 215px) / 2)); }
   .stat { font-size: 11px; }
   .stat strong { font-size: 13px; }
   .mobile-help { display: none; }
