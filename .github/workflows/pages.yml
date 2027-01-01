@@ -25,10 +25,11 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Stage site files
         run: |
-          mkdir -p _site/css _site/js
+          mkdir -p _site/css _site/js _site/audio
           cp index.html _site/
           cp css/style.css _site/css/
           cp js/logic.js js/game.js _site/js/
+          cp audio/*.mp3 _site/audio/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
