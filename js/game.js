@@ -719,8 +719,10 @@ function frame(now) {
   if (canAct()) {
     processHeldKeys(dt, now);
     game.tick(dt, { softDropping });
-    handleEvents();
   }
+  // Always drain events: a hard drop from keyboard/touch can end the game
+  // outside tick(), and canAct() is already false by the next frame.
+  handleEvents();
   document.body.classList.toggle(
     "danger", running && !paused && game.stackHeight() >= 15);
   render(now);
