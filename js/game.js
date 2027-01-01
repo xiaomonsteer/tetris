@@ -466,6 +466,10 @@ function handleEvents() {
         addFloater(["", "SINGLE", "DOUBLE", "TRIPLE"][ev.count], "#a5f3fc", 24);
         AudioEngine.sfx("clear");
       }
+      if (ev.perfectClear) {
+        setTimeout(() => addFloater("PERFECT CLEAR 全清!!", "#f472b6", 34), 220);
+        shake = Math.max(shake, 12);
+      }
       if (ev.combo >= 1) {
         setTimeout(() => addFloater(`${ev.combo + 1} 连消 COMBO!`, "#4ade80", 24), 160);
       }
@@ -533,11 +537,18 @@ function onGameOver() {
     isBest ? "新纪录！" : "游戏结束",
     `分数 <strong>${game.score.toLocaleString()}</strong> · 消行 ${game.lines} · 等级 ${game.level}<br>` +
     `存活 ${mins}:${String(secs).padStart(2, "0")} · 最高分 ${best.toLocaleString()}<br>` +
+    `TETRIS ×${game.tetrises} · T-Spin ×${game.tspins} · 最高连消 ×${game.maxCombo}` +
+    (game.perfectClears ? ` · 全清 ×${game.perfectClears}!!` : "") + `<br>` +
     (game.lines >= 100 ? "一百行！肉牛都给你让路。" :
      game.lines >= 40 ? "打得不错，肉牛点头了。" : "肉牛说：再来一局，刚才不算。"),
     "再来一局"
   );
 }
+
+// Switching apps / locking the phone mid-game should not kill the run.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && running && !paused && !game.gameOver) togglePause();
+});
 
 overlayBtn.addEventListener("click", () => {
   if (paused) togglePause();
@@ -710,6 +721,8 @@ function frame(now) {
     game.tick(dt, { softDropping });
     handleEvents();
   }
+  document.body.classList.toggle(
+    "danger", running && !paused && game.stackHeight() >= 15);
   render(now);
   requestAnimationFrame(frame);
 }
