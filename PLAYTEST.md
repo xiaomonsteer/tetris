@@ -113,3 +113,4 @@
 - 单元测试 17 个全过。
 - 新增 tools/music-test.mjs 无头浏览器真玩（本地挂 `/tetris/` 子路径，Range 服务器）：连开 12 局曲目无一局与上局重复、12 局出现 10 首不同曲目、loop 属性为 false；把当前曲快进到结尾，自动切到另一首（莫扎特40-1 → 勃拉姆斯匈牙利舞曲4）且继续播放；暂停停住、Resume 同一首继续、静音开/关生效；Start 前 mp3 请求数为 0；无 console 错误。注：python http.server 不支持 Range 会让快进重置，测试服务器换成支持 Range 的（GitHub Pages 本身支持）。
 - browser-test.mjs 键盘/触摸回归 OK，手机截图界面与第 5 轮一致（极简英文、无新增元素）。
+- 线上：34 个文件推上 GitHub（js/game.js、CREDITS/README/PLAYTEST、tools/music-test.mjs、29 首 mp3），Actions Test 与 Pages 部署均 success；线上 index.html、js/game.js、css 与抽查 9 首 mp3（新旧混合）cache-busting 拉取全部 HTTP 200 且与本地逐字节哈希一致，mp3 Content-Type audio/mp3。无头浏览器直连线上域名仍受本机代理限制，线上试玩以哈希核对 + 本地子路径真玩同一份文件代替，如实记录。
