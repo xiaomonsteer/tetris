@@ -48,15 +48,41 @@ let softDropping = false;
 els.best.textContent = best.toLocaleString();
 
 // ---------- Audio: classical mp3 music + synthesized sfx ----------
-// Music: public-domain classical recordings, self-hosted in audio/
-// (see CREDITS.md). Tracks rotate in shuffled order; level-ups nudge
-// playbackRate up a touch (max +6%, pitch preserved) for tension.
+// Music: public-domain / CC classical recordings, self-hosted in audio/
+// (see CREDITS.md). Every new game starts on a random track (never the
+// previous game's), and when a track ends the next one is drawn at
+// random too — no track ever loops, music is decoupled from levels.
+// Level-ups nudge playbackRate up a touch (max +6%, pitch preserved).
 const MUSIC_TRACKS = [
   "audio/mozart-eine-kleine-nachtmusik.mp3",
   "audio/grieg-hall-of-the-mountain-king.mp3",
   "audio/strauss-radetzky-march.mp3",
   "audio/bach-goldberg-variation-5.mp3",
   "audio/bach-goldberg-variation-29.mp3",
+  "audio/beethoven-pathetique-rondo.mp3",
+  "audio/beethoven-egmont-overture.mp3",
+  "audio/beethoven-ode-to-joy.mp3",
+  "audio/chopin-fantaisie-impromptu.mp3",
+  "audio/chopin-minute-waltz.mp3",
+  "audio/chopin-waltz-op64-no2.mp3",
+  "audio/chopin-scherzo-no2.mp3",
+  "audio/mozart-symphony40-1.mp3",
+  "audio/mozart-symphony40-4.mp3",
+  "audio/bach-brandenburg2-3.mp3",
+  "audio/bach-brandenburg1-1.mp3",
+  "audio/bizet-toreador.mp3",
+  "audio/brahms-hungarian-dance-1.mp3",
+  "audio/brahms-hungarian-dance-4.mp3",
+  "audio/offenbach-can-can.mp3",
+  "audio/mendelssohn-wedding-march.mp3",
+  "audio/elgar-pomp-and-circumstance.mp3",
+  "audio/mussorgsky-night-on-bald-mountain.mp3",
+  "audio/handel-water-music-allegro.mp3",
+  "audio/strauss-thunder-and-lightning.mp3",
+  "audio/sousa-liberty-bell.mp3",
+  "audio/sousa-washington-post.mp3",
+  "audio/schubert-sonata-d664-3.mp3",
+  "audio/laurendeau-thunder-and-blazes.mp3",
 ];
 const MUSIC_VOLUME = 0.55;
 
@@ -65,8 +91,7 @@ const AudioEngine = {
   master: null,
   muted: localStorage.getItem("xiaomonsteer-tetris-muted") === "1",
   musicEl: null,
-  trackOrder: [],
-  trackIdx: 0,
+  currentTrack: -1, // index into MUSIC_TRACKS, -1 = nothing played yet
   fadeTimer: null,
 
   ensure() {
@@ -123,27 +148,28 @@ const AudioEngine = {
     src.start(time);
   },
 
-  shuffleTracks() {
-    this.trackOrder = MUSIC_TRACKS.map((_, i) => i);
-    for (let i = this.trackOrder.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [this.trackOrder[i], this.trackOrder[j]] = [this.trackOrder[j], this.trackOrder[i]];
-    }
-    this.trackIdx = 0;
+  // Random track index, never the one that just played / is playing.
+  pickTrack() {
+    if (MUSIC_TRACKS.length < 2) return 0;
+    let idx;
+    do {
+      idx = Math.floor(Math.random() * MUSIC_TRACKS.length);
+    } while (idx === this.currentTrack);
+    return idx;
   },
 
-  loadTrack() {
+  loadTrack(idx) {
     if (!this.musicEl) {
       this.musicEl = new Audio();
-      this.musicEl.preload = "auto";
+      this.musicEl.preload = "auto"; // only the current track is fetched
+      this.musicEl.loop = false; // never loop: ended -> random next
       this.musicEl.addEventListener("ended", () => {
-        this.trackIdx++;
-        if (this.trackIdx >= this.trackOrder.length) this.shuffleTracks();
-        this.loadTrack();
+        this.loadTrack(this.pickTrack());
         this.playMusic();
       });
     }
-    this.musicEl.src = MUSIC_TRACKS[this.trackOrder[this.trackIdx]];
+    this.currentTrack = idx;
+    this.musicEl.src = MUSIC_TRACKS[idx];
     this.musicEl.muted = this.muted;
     this.musicEl.volume = MUSIC_VOLUME;
     this.updateRate();
@@ -161,12 +187,20 @@ const AudioEngine = {
     if (p) p.catch(() => {}); // autoplay refusal: stay silent, no crash
   },
 
+  // New game: always a fresh random track (not the previous game's),
+  // from the very first level.
   startMusic() {
     if (this.fadeTimer) { clearInterval(this.fadeTimer); this.fadeTimer = null; }
-    if (!this.musicEl) {
-      this.shuffleTracks();
-      this.loadTrack();
-    }
+    this.loadTrack(this.pickTrack());
+    this.musicEl.volume = MUSIC_VOLUME;
+    this.updateRate();
+    this.playMusic();
+  },
+
+  // Resume after pause: same track, same spot — no reshuffle.
+  resumeMusic() {
+    if (this.fadeTimer) { clearInterval(this.fadeTimer); this.fadeTimer = null; }
+    if (!this.musicEl) { this.startMusic(); return; }
     this.musicEl.volume = MUSIC_VOLUME;
     this.updateRate();
     if (this.musicEl.paused) this.playMusic();
@@ -198,6 +232,8 @@ const AudioEngine = {
     return {
       loaded: true,
       src: this.musicEl.getAttribute("src"),
+      trackCount: MUSIC_TRACKS.length,
+      loop: this.musicEl.loop,
       paused: this.musicEl.paused,
       readyState: this.musicEl.readyState,
       currentTime: this.musicEl.currentTime,
@@ -651,7 +687,7 @@ function togglePause() {
   } else {
     pausedAccum += performance.now() - pauseStarted;
     overlay.classList.add("hidden");
-    AudioEngine.startMusic();
+    AudioEngine.resumeMusic();
   }
   els.pauseBtn.textContent = paused ? "▶️" : "⏸️";
 }
@@ -868,6 +904,7 @@ window.__tetris = {
   start: startGame,
   actions,
   music: () => AudioEngine.musicState(),
+  musicEl: () => AudioEngine.musicEl,
   snapshot: () => game.snapshot(),
   // Drawn (animated) vs logic position, for verifying smooth motion.
   animState: () => ({
