@@ -23,3 +23,10 @@
 2. 前期（1–10 级）节奏合理：casual 能活约 6 分钟以上，新手友好。
 
 （线上试玩结果与第 2 轮改进见下。）
+
+### 第 1 轮发布状态（卡在 token 权限）
+- 仓库已建：https://github.com/xiaomonsteer/tetris ，游戏文件已全部推上 main（contents API）。
+- 推 `.github/workflows/*.yml` 返回 **403 Resource not accessible by personal access token**：token 缺 Workflows 权限。
+- 开 GitHub Pages 返回同样的 **403**：token 缺 Pages 权限。线上 https://xiaomonsteer.github.io/tetris/ 目前 404。
+- git trees API 同样 403，contents API 可用。
+- 需要用户给这个 fine-grained token 补 Repository permissions：**Workflows: Read and write**、**Pages: Read and write**（Actions 读取已通）。补完后重新发布即可走 Actions 测试 + Pages 部署。
