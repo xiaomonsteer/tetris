@@ -182,7 +182,9 @@ export class Game {
     return this.collides({ ...this.current, y: this.current.y + 1 });
   }
 
-  ghostY() {
+  // Resting row for a hard drop. (Round 4: no ghost piece is drawn;
+  // this is only the hard-drop target calculation.)
+  dropY() {
     let y = this.current.y;
     while (!this.collides({ ...this.current, y: y + 1 })) y++;
     return y;
@@ -241,7 +243,7 @@ export class Game {
 
   hardDrop() {
     if (this.gameOver || !this.current) return 0;
-    const target = this.ghostY();
+    const target = this.dropY();
     const distance = target - this.current.y;
     this.current.y = target;
     this.score += distance * 2;
@@ -264,14 +266,6 @@ export class Game {
     this.canHold = false;
     this.events.push({ type: "hold", hold: this.hold });
     return true;
-  }
-
-  // Height of the tallest column, for the danger warning.
-  stackHeight() {
-    for (let y = 0; y < ROWS; y++) {
-      if (this.board[y].some((c) => c)) return ROWS - y;
-    }
-    return 0;
   }
 
   gravityMs() {
