@@ -17,7 +17,7 @@ try {
   ({ chromium } = require("playwright-core"));
 }
 
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const browser = await chromium.launch({ args: ["--no-sandbox"], executablePath: process.env.CHROME_PATH || undefined, proxy: (process.env.https_proxy && !/127\.0\.0\.1|localhost/.test(url)) ? { server: process.env.https_proxy, bypass: "127.0.0.1,localhost" } : undefined });
 const page = await browser.newPage({
   viewport: { width: 900, height: 1100 },
   hasTouch: true,
