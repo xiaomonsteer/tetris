@@ -41,7 +41,6 @@ let pausedAccum = 0;
 let pauseStarted = 0;
 let best = Number(localStorage.getItem("xiaomonsteer-tetris-best") || 0);
 let particles = [];
-let floaters = [];
 let shake = 0;
 let clearFlash = []; // {row, until}
 let lastTime = performance.now();
@@ -236,21 +235,12 @@ const AudioEngine = {
 AudioEngine.setMuted(AudioEngine.muted);
 
 // ---------- Rendering ----------
-function drawBlock(c, x, y, size, type, { ghost = false, alpha = 1, eyes = false } = {}) {
+function drawBlock(c, x, y, size, type, { alpha = 1, eyes = false } = {}) {
   const px = x * size;
   const py = y * size;
   const r = Math.max(3, size * 0.18);
   c.save();
   c.globalAlpha = alpha;
-  if (ghost) {
-    c.strokeStyle = COLORS[type];
-    c.lineWidth = 2;
-    c.globalAlpha = 0.4;
-    roundRect(c, px + 2, py + 2, size - 4, size - 4, r);
-    c.stroke();
-    c.restore();
-    return;
-  }
   const grad = c.createLinearGradient(px, py, px, py + size);
   grad.addColorStop(0, lighten(COLORS[type], 0.35));
   grad.addColorStop(0.5, COLORS[type]);
@@ -319,6 +309,150 @@ function drawMini(canvas, type, centerY, dimmed = false) {
   }
 }
 
+// ---------- Piece animation (round 4: silky movement) ----------
+// Logic stays instantaneous (collision, locking, scoring unchanged);
+// only the drawn position eases toward the logic position. Every tween
+// retargets from the current drawn position, so fast inputs and DAS
+// never queue up behind an animation.
+const MOVE_MS = 80; // one-cell slide
+const ROTATE_MS = 130; // quarter turn around the piece centre
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const easeOutQuad = (t) => 1 - (1 - t) * (1 - t);
+// Even-paced turn: accelerates in, decelerates out, settles exact.
+// (A front-loaded ease made the rotation feel like a snap again.)
+const easeInOutCubic = (t) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+const anim = {
+  x: 0, y: 0, angle: 0, scale: 1,
+  last: null, // last logic {x, y, rot, type} we reacted to
+  xTween: null, // {from, to, start, dur}
+  rotTween: null, // {from, start, dur} angle eases from -> 0
+  spawnAt: 0,
+  snapNext: true, // set on spawn / hold / lock / restart
+};
+let dropTrail = null; // brief hard-drop motion streak {cells, distance, type, start}
+let pendingDropDistance = 0;
+
+function snapAnim(now) {
+  const p = game.current;
+  anim.xTween = null;
+  anim.rotTween = null;
+  anim.angle = 0;
+  anim.scale = 1;
+  anim.snapNext = false;
+  if (!p) { anim.last = null; return; }
+  anim.x = p.x;
+  anim.y = p.y;
+  anim.last = { x: p.x, y: p.y, rot: p.rot, type: p.type };
+  anim.spawnAt = now;
+}
+
+function updateAnim(now, dt) {
+  const p = game.current;
+  if (!p || game.gameOver) { anim.last = null; return; }
+  if (anim.snapNext || !anim.last) { snapAnim(now); return; }
+  const last = anim.last;
+  // Safety net: a new piece arrived without an event flag.
+  if (p.type !== last.type || p.y < last.y - 3) { snapAnim(now); return; }
+
+  if (p.rot !== last.rot) {
+    const step = (((p.rot - last.rot) % 4) + 4) % 4;
+    const dir = step === 3 ? -1 : 1;
+    // Continue from wherever the angle is now: interrupting a turn
+    // mid-flight adds the next quarter turn instead of restarting.
+    anim.rotTween = { from: anim.angle - dir * Math.PI / 2, start: now, dur: ROTATE_MS };
+    anim.xTween = { from: anim.x, to: p.x, start: now, dur: ROTATE_MS };
+  } else if (p.x !== last.x) {
+    const dist = Math.abs(p.x - anim.x);
+    anim.xTween = {
+      from: anim.x, to: p.x, start: now,
+      dur: Math.min(90, MOVE_MS + Math.max(0, dist - 1) * 15),
+    };
+  }
+  anim.last = { x: p.x, y: p.y, rot: p.rot, type: p.type };
+
+  // Horizontal slide.
+  if (anim.xTween) {
+    const t = Math.min(1, (now - anim.xTween.start) / anim.xTween.dur);
+    anim.x = anim.xTween.from + (anim.xTween.to - anim.xTween.from) * easeOutQuad(t);
+    if (t >= 1) { anim.x = anim.xTween.to; anim.xTween = null; }
+  } else {
+    anim.x = p.x;
+  }
+
+  // Rotation around the piece centre, slight shrink mid-turn.
+  if (anim.rotTween) {
+    const t = Math.min(1, (now - anim.rotTween.start) / anim.rotTween.dur);
+    anim.angle = anim.rotTween.from * (1 - easeInOutCubic(t));
+    anim.scale = 1 - 0.05 * Math.sin(Math.PI * t);
+    if (t >= 1) { anim.angle = 0; anim.scale = 1; anim.rotTween = null; }
+  } else {
+    anim.angle = 0;
+    // Small spawn pop-in.
+    const t = Math.min(1, (now - anim.spawnAt) / 130);
+    anim.scale = 0.88 + 0.12 * easeOutCubic(t);
+  }
+
+  // Vertical: continuous fall. The target includes the gravity
+  // fraction, so the piece glides between rows instead of stepping;
+  // an exponential chase (tau ~20ms, 9ms soft-dropping) keeps it
+  // glued to the logic position without lagging behind inputs.
+  const interval = softDropping
+    ? Math.max(20, game.gravityMs() / 20)
+    : game.gravityMs();
+  const frac = game.isGrounded() ? 0 : Math.min(0.98, game.gravityAcc / interval);
+  const targetY = p.y + frac;
+  const tau = softDropping ? 9 : 20;
+  anim.y += (targetY - anim.y) * (1 - Math.exp(-dt / tau));
+  if (Math.abs(targetY - anim.y) < 0.002) anim.y = targetY;
+  // Never draw below the resting row: locking aligns exactly, no
+  // residual offset when the piece merges into the stack.
+  const rest = game.dropY();
+  if (anim.y > rest) anim.y = rest;
+}
+
+function drawCurrentPiece() {
+  const p = game.current;
+  if (!p || game.gameOver) return;
+  const n = p.matrix.length;
+  const cx = (anim.x + n / 2) * CELL;
+  const cy = (anim.y + n / 2) * CELL;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, COLS * CELL, ROWS * CELL);
+  ctx.clip();
+  ctx.translate(cx, cy);
+  ctx.rotate(anim.angle);
+  ctx.scale(anim.scale, anim.scale);
+  ctx.translate(-cx, -cy);
+  game.cellsOf().forEach((cell, i) => {
+    drawBlock(ctx, anim.x + (cell.x - p.x), anim.y + (cell.y - p.y), CELL, p.type, {
+      eyes: i === 1,
+    });
+  });
+  ctx.restore();
+}
+
+function drawDropTrail(now) {
+  if (!dropTrail) return;
+  const t = (now - dropTrail.start) / 130;
+  if (t >= 1) { dropTrail = null; return; }
+  ctx.save();
+  for (const cell of dropTrail.cells) {
+    if (cell.y < 0) continue;
+    const top = Math.max(0, cell.y - dropTrail.distance) * CELL;
+    const bottom = (cell.y + 1) * CELL;
+    const grad = ctx.createLinearGradient(0, top, 0, bottom);
+    grad.addColorStop(0, "rgba(255,255,255,0)");
+    grad.addColorStop(1, COLORS[dropTrail.type]);
+    ctx.globalAlpha = (1 - t) * 0.3;
+    ctx.fillStyle = grad;
+    ctx.fillRect(cell.x * CELL + 3, top, CELL - 6, bottom - top);
+  }
+  ctx.restore();
+}
+
 function render(now) {
   ctx.save();
   ctx.clearRect(0, 0, COLS * CELL, ROWS * CELL);
@@ -347,21 +481,9 @@ function render(now) {
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     ctx.fillRect(0, f.row * CELL, COLS * CELL, CELL);
   }
-  // Ghost + current
-  if (game.current && !game.gameOver) {
-    const gy = game.ghostY();
-    if (gy !== game.current.y) {
-      for (const cell of game.cellsOf({ ...game.current, y: gy })) {
-        if (cell.y >= 0) drawBlock(ctx, cell.x, cell.y, CELL, game.current.type, { ghost: true });
-      }
-    }
-    const cells = game.cellsOf();
-    cells.forEach((cell, i) => {
-      if (cell.y >= 0) {
-        drawBlock(ctx, cell.x, cell.y, CELL, game.current.type, { eyes: i === 1 });
-      }
-    });
-  }
+  // Hard-drop streak, then the falling piece (animated position).
+  drawDropTrail(now);
+  drawCurrentPiece();
   // Particles
   particles = particles.filter((p) => p.life > 0);
   for (const p of particles) {
@@ -370,22 +492,6 @@ function render(now) {
     ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
     ctx.fillStyle = p.color;
     ctx.fillRect(p.x, p.y, p.size, p.size);
-    ctx.restore();
-  }
-  // Floating texts
-  floaters = floaters.filter((f) => f.until > now);
-  for (const f of floaters) {
-    const t = 1 - (f.until - now) / f.dur;
-    ctx.save();
-    ctx.globalAlpha = 1 - t * t;
-    ctx.font = `900 ${f.size}px "PingFang SC", system-ui, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "rgba(10,10,30,0.85)";
-    const y = f.y - t * 56;
-    ctx.strokeText(f.text, COLS * CELL / 2, y);
-    ctx.fillStyle = f.color;
-    ctx.fillText(f.text, COLS * CELL / 2, y);
     ctx.restore();
   }
   ctx.restore();
@@ -434,51 +540,76 @@ function spawnParticles(rows) {
   }
 }
 
-function addFloater(text, color = "#fde047", size = 30) {
-  floaters.push({
-    text, color, size,
-    y: ROWS * CELL * 0.42,
-    dur: 1150,
-    until: performance.now() + 1150,
-  });
+// Round 4: no floating text at all. Feedback is purely visual
+// (particles, flash, shake, drop streak) plus sound.
+function spawnDust(cells, type) {
+  for (const cell of cells) {
+    if (cell.y < 0) continue;
+    for (let i = 0; i < 2; i++) {
+      particles.push({
+        x: cell.x * CELL + Math.random() * CELL,
+        y: (cell.y + 1) * CELL - 2,
+        vx: (Math.random() - 0.5) * 5,
+        vy: -Math.random() * 2.5,
+        size: 2 + Math.random() * 4,
+        color: COLORS[type],
+        life: 320 + Math.random() * 260,
+        maxLife: 580,
+      });
+    }
+  }
 }
 
 function handleEvents() {
   for (const ev of game.drainEvents()) {
-    if (ev.type === "lock") AudioEngine.sfx("lock");
-    else if (ev.type === "harddrop") {
+    if (ev.type === "harddrop") {
       AudioEngine.sfx("harddrop");
+      pendingDropDistance = ev.distance;
       if (ev.distance > 8) shake = Math.max(shake, 5);
-    } else if (ev.type === "hold") AudioEngine.sfx("hold");
-    else if (ev.type === "clear") {
+    } else if (ev.type === "lock") {
+      AudioEngine.sfx("lock");
+      // The locked cells are already in the stack at their logic
+      // position; snap the animation to the freshly spawned piece.
+      anim.snapNext = true;
+      if (pendingDropDistance > 1) {
+        dropTrail = {
+          cells: ev.cells, distance: pendingDropDistance,
+          type: ev.piece, start: performance.now(),
+        };
+        spawnDust(ev.cells, ev.piece);
+      }
+      pendingDropDistance = 0;
+    } else if (ev.type === "hold") {
+      AudioEngine.sfx("hold");
+      anim.snapNext = true;
+    } else if (ev.type === "clear") {
       const now = performance.now();
       for (const row of ev.rows) clearFlash.push({ row, until: now + 130 });
       spawnParticles(ev.rows);
       if (ev.tspin) {
-        addFloater(ev.count ? `T-SPIN ${["", "SINGLE", "DOUBLE", "TRIPLE"][ev.count]}!` : "T-SPIN!", "#c084fc", 30);
         AudioEngine.sfx("tetris");
         shake = Math.max(shake, 7);
       } else if (ev.count === 4) {
-        addFloater(ev.b2b ? "B2B TETRIS!!" : "TETRIS!", "#fde047", 38);
         AudioEngine.sfx("tetris");
-        shake = Math.max(shake, 10);
-      } else {
-        addFloater(["", "SINGLE", "DOUBLE", "TRIPLE"][ev.count], "#a5f3fc", 24);
+        shake = Math.max(shake, ev.b2b ? 12 : 10);
+        spawnParticles(ev.rows); // double burst for a Tetris
+      } else if (ev.count > 0) {
         AudioEngine.sfx("clear");
       }
       if (ev.perfectClear) {
-        setTimeout(() => addFloater("PERFECT CLEAR 全清!!", "#f472b6", 34), 220);
+        spawnParticles(ev.rows);
+        spawnParticles(ev.rows);
         shake = Math.max(shake, 12);
+        AudioEngine.sfx("tetris");
       }
       if (ev.combo >= 1) {
-        setTimeout(() => addFloater(`${ev.combo + 1} 连消 COMBO!`, "#4ade80", 24), 160);
-      }
-      if (ev.gained > 0) {
-        setTimeout(() => addFloater(`+${ev.gained}`, "#ffffff", 20), 320);
+        shake = Math.max(shake, Math.min(3 + ev.combo * 1.5, 9));
       }
     } else if (ev.type === "levelup") {
-      addFloater(`LEVEL ${ev.level} 加速!`, "#fb923c", 30);
       AudioEngine.sfx("levelup");
+      // A quiet burst along the floor; the faster music says the rest.
+      spawnDust(
+        Array.from({ length: COLS }, (_, x) => ({ x, y: ROWS - 1 })), "O");
     } else if (ev.type === "gameover") {
       onGameOver();
     }
@@ -498,8 +629,10 @@ function startGame() {
   AudioEngine.ensure();
   game = new Game();
   particles = [];
-  floaters = [];
   clearFlash = [];
+  dropTrail = null;
+  pendingDropDistance = 0;
+  anim.snapNext = true;
   running = true;
   paused = false;
   startedAt = performance.now();
@@ -515,7 +648,7 @@ function togglePause() {
   if (paused) {
     pauseStarted = performance.now();
     AudioEngine.stopMusic();
-    showOverlay("⏸️", "暂停中", "肉牛喘口气，方块等你。", "继续游戏");
+    showOverlay("⏸️", "暂停", "", "继续");
   } else {
     pausedAccum += performance.now() - pauseStarted;
     overlay.classList.add("hidden");
@@ -533,14 +666,10 @@ function onGameOver() {
   const mins = Math.floor(game.elapsedMs / 60000);
   const secs = Math.floor((game.elapsedMs % 60000) / 1000);
   showOverlay(
-    isBest ? "🏆" : "🐂💨",
-    isBest ? "新纪录！" : "游戏结束",
+    "🐂",
+    isBest ? "新纪录" : "游戏结束",
     `分数 <strong>${game.score.toLocaleString()}</strong> · 消行 ${game.lines} · 等级 ${game.level}<br>` +
-    `存活 ${mins}:${String(secs).padStart(2, "0")} · 最高分 ${best.toLocaleString()}<br>` +
-    `TETRIS ×${game.tetrises} · T-Spin ×${game.tspins} · 最高连消 ×${game.maxCombo}` +
-    (game.perfectClears ? ` · 全清 ×${game.perfectClears}!!` : "") + `<br>` +
-    (game.lines >= 100 ? "一百行！肉牛都给你让路。" :
-     game.lines >= 40 ? "打得不错，肉牛点头了。" : "肉牛说：再来一局，刚才不算。"),
+    `时间 ${mins}:${String(secs).padStart(2, "0")} · 最高分 ${best.toLocaleString()}`,
     "再来一局"
   );
 }
@@ -726,8 +855,7 @@ function frame(now) {
   // Always drain events: a hard drop from keyboard/touch can end the game
   // outside tick(), and canAct() is already false by the next frame.
   handleEvents();
-  document.body.classList.toggle(
-    "danger", running && !paused && game.stackHeight() >= 15);
+  updateAnim(now, dt);
   render(now);
   requestAnimationFrame(frame);
 }
@@ -741,4 +869,11 @@ window.__tetris = {
   start: startGame,
   actions,
   snapshot: () => game.snapshot(),
+  // Drawn (animated) vs logic position, for verifying smooth motion.
+  animState: () => ({
+    x: anim.x, y: anim.y, angle: anim.angle, scale: anim.scale,
+    logic: game.current
+      ? { x: game.current.x, y: game.current.y, rot: game.current.rot }
+      : null,
+  }),
 };
