@@ -37,3 +37,8 @@ loudness-normalized to about -18 LUFS, with short fade-in/out. No other changes.
 | `audio/laurendeau-thunder-and-blazes.mp3` | Laurendeau — Thunder and Blazes | United States Marine Band | https://commons.wikimedia.org/wiki/File:%22Thunder_and_Blazes%22_performed_by_the_United_States_Marine_Band.opus | Public domain |
 
 Sound effects are synthesized in the browser with WebAudio.
+
+## License note
+
+The MIT License in `LICENSE` covers this repository's own code and content.
+Third-party recordings listed above keep their original licenses.
